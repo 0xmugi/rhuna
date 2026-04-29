@@ -1,0 +1,49 @@
+{
+  "rhunaApiBase": "https://rhuna-services-x4ige.ondigitalocean.app",
+  "rhunaPortalOrigin": "https://portal.rhuna.io",
+  "aptosApiBase": "https://api.mainnet.aptoslabs.com",
+  "aptosChainId": "aptos:mainnet",
+  "siwaVersion": "1",
+  "defaultDerivationPath": "m/44'/637'/0'/0'/0'",
+  "shuffleAccounts": true,
+  "fetchProfile": true,
+  "callValidate": true,
+  "doAnsLookup": true,
+  "claimDailyCheckin": true,
+  "campaign": {
+    "id": "rhuna-portal",
+    "group": "1"
+  },
+  "referral": {
+    "code": "whimsical-echo-4424",
+    "maxAccounts": 10
+  },
+  "loop": {
+    "utcWindowStartHour": 0,
+    "utcWindowEndHour": 4
+  },
+  "delays": {
+    "betweenAccountsMs":     { "min": 25000,  "max": 95000 },
+    "afterFetchInputMs":     { "min": 900,    "max": 2600  },
+    "ansLookupMs":           { "min": 400,    "max": 1400  },
+    "beforeSignMs":          { "min": 1500,   "max": 3500  },
+    "afterSignMs":           { "min": 600,    "max": 1700  },
+    "beforeMeMs":            { "min": 800,    "max": 2200  },
+    "beforeValidateMs":      { "min": 700,    "max": 1900  },
+    "beforeReferralMs":      { "min": 1500,   "max": 3500  },
+    "beforeTasksStatusMs":   { "min": 1200,   "max": 3000  },
+    "afterClaimsRefetchMs":  { "min": 800,    "max": 2000  },
+    "beforeCheckinClaimMs":  { "min": 1500,   "max": 3500  },
+    "beforeQuizClaimMs":     { "min": 1800,   "max": 4500  },
+    "beforeLinkClaimMs":     { "min": 1800,   "max": 4500  }
+  },
+  "retry": {
+    "maxAttempts": 3,
+    "baseMs": 4000,
+    "factor": 2,
+    "jitterMs": 1500
+  },
+  "timeouts": {
+    "requestMs": 30000
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+accounts.txt
+proxies.txt
+*.log
+.env
+.DS_Store

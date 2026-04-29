@@ -1,0 +1,12 @@
+# Salin file ini menjadi proxies.txt jika ingin pakai proxy.
+# Satu proxy per baris. Format yang didukung:
+#
+#   http://user:pass@host:port
+#   http://host:port
+#   socks5://user:pass@host:port
+#   socks5://host:port
+#   host:port:user:pass            (akan diasumsikan http://)
+#   host:port                      (akan diasumsikan http://)
+#
+# Jika jumlah proxy < jumlah akun, proxy akan dipakai berulang (round-robin).
+# Jika file tidak ada / kosong, bot jalan tanpa proxy.

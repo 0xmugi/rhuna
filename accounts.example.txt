@@ -1,0 +1,21 @@
+# Salin file ini menjadi accounts.txt lalu isi dengan akun-akun kamu.
+# Satu akun per baris. Format yang didukung:
+#
+# 1) Private key Ed25519 mentah (hex, dengan/tanpa 0x):
+#    0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+#
+# 2) Private key format AIP-80:
+#    ed25519-priv-0xabcdef...
+#
+# 3) Mnemonic phrase (12 atau 24 kata BIP39, dipisah spasi):
+#    word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12
+#
+# 4) Mnemonic dengan derivation path custom (pisahkan pakai `|`):
+#    word1 word2 ... word12 | m/44'/637'/0'/0'/0'
+#
+# Default derivation path Aptos: m/44'/637'/0'/0'/0'
+# Baris kosong dan baris yang diawali "#" akan diabaikan.
+
+# contoh placeholder (HAPUS sebelum dipakai):
+# 0x1111111111111111111111111111111111111111111111111111111111111111
+# abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
