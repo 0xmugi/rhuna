@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy ke tele-config.json (gitignored) lalu isi nilai asli. Atau pakai env TELE_BOT_TOKEN dan TELE_OWNER_ID.",
+  "botToken": "PASTE_YOUR_BOT_TOKEN_HERE",
+  "ownerId": 123456789
+}

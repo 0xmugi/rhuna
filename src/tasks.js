@@ -14,6 +14,22 @@ const NEW_ACCOUNT_LINK_TASKS = [
   { titleRx: /^Follow\s+on\s+LinkedIn$/i,                           label: 'LinkedIn' },
   { titleRx: /^Discover\s+the\s+xMoney\s+Portal$/i,                 label: 'xMoney Portal' },
   { titleRx: /^Discover\s+the\s+Swapper\s+Portal$/i,                label: 'Swapper Portal' },
+  { titleRx: /join.*rhuna.*telegram/i,                              label: 'Join Rhuna Telegram' },
+  { taskGuid: '642ee463-87a6-4c24-8751-840672cb0ddd', titleRx: /upvote.*rhuna.*producthunt/i, label: 'Upvote Rhuna on ProductHunt' },
+];
+
+// ────────────────────────────────────────────────────────────────────────────
+// Tasks yang butuh input kode/text (dikirim sebagai extraArguments[0]).
+// Beda dari quiz: match by TITLE (bukan description). Cocok buat task tipe
+// "verify by code" (masukin kode rahasia yang dikasih di Telegram dll).
+// ────────────────────────────────────────────────────────────────────────────
+const NEW_ACCOUNT_CODE_TASKS = [
+  {
+    taskGuid: '82e77321-275e-4b50-98d4-52b809d00fa4',
+    titleRx: /chain[\s-]?in.*telegram/i,
+    code: 'rhunaevents',
+    label: 'Chain-in Telegram',
+  },
 ];
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -50,6 +66,25 @@ function isCooldown(task) {
   const ends = task?.cooldownEndsAt;
   if (!ends) return false;
   return Number(ends) > Date.now();
+}
+
+function findTaskByTarget(tasks, target, claimedGuids) {
+  // Prioritas 1: match by taskGuid (paling reliable, gak peduli title berubah).
+  if (target.taskGuid) {
+    const byGuid = tasks.find(
+      (t) => t.taskGuid === target.taskGuid && !claimedGuids?.has(t.taskGuid),
+    );
+    if (byGuid) return byGuid;
+  }
+  // Prioritas 2: match by title regex.
+  if (target.titleRx) {
+    return (
+      tasks.find(
+        (t) => target.titleRx.test(t.title || '') && !claimedGuids?.has(t.taskGuid),
+      ) || null
+    );
+  }
+  return null;
 }
 
 function totalPointsReceived(tasks) {
@@ -160,11 +195,10 @@ async function claimDailyCheckin({ session, tasks, config, logger }) {
   const checkedIn = !!parsed.hasCheckedInToday;
   const streak = parsed.currentStreak;
 
-  logger.info(`Daily Check-in · streak=${streak ?? '?'} · checkedInToday=${checkedIn}`);
   if (checkedIn) {
-    logger.ok('Sudah check-in hari ini, skip.');
     return { skipped: true, reason: 'already_checked_in', state: parsed };
   }
+  logger.info(`Daily Check-in · streak=${streak ?? '?'} · checkedInToday=${checkedIn}`);
 
   await humanDelay(config.delays?.beforeCheckinClaimMs);
   const body = { taskGuid: task.taskGuid, extraArguments: raw ? [raw] : [] };
@@ -178,7 +212,7 @@ async function claimDailyCheckin({ session, tasks, config, logger }) {
   return { ok: false, response: resp };
 }
 
-async function claimQuizTasks({ session, tasks, config, logger }) {
+async function claimQuizTasks({ session, tasks, config, logger, claimedGuids }) {
   const quizTasks = tasks
     .filter((t) => t.taskName === 'quiz' && t.isEnabled !== false)
     .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
@@ -192,7 +226,6 @@ async function claimQuizTasks({ session, tasks, config, logger }) {
   for (const task of quizTasks) {
     const label = task.title || task.taskGuid?.slice(0, 8) || 'quiz';
     if (isCompleted(task)) {
-      logger.info(`Quiz "${label}" sudah SUCCESSFUL, skip.`);
       results.push({ title: task.title, taskGuid: task.taskGuid, skipped: true, reason: 'already_done' });
       continue;
     }
@@ -218,6 +251,7 @@ async function claimQuizTasks({ session, tasks, config, logger }) {
         const points = resp.points || task.points || '?';
         logger.ok(`Quiz "${label}" CLAIMED · +${points} pts`);
         results.push({ title: task.title, taskGuid: task.taskGuid, ok: true, points, response: resp });
+        if (claimedGuids) claimedGuids.add(task.taskGuid);
       } else {
         logger.warn(`Quiz "${label}" respons: ${JSON.stringify(resp).slice(0, 150)}`);
         results.push({ title: task.title, taskGuid: task.taskGuid, ok: false, response: resp });
@@ -231,12 +265,57 @@ async function claimQuizTasks({ session, tasks, config, logger }) {
   return results;
 }
 
-async function claimLinkTasks({ session, tasks, config, logger }) {
+async function claimCodeTasks({ session, tasks, config, logger, claimedGuids }) {
+  const targetTasks = [];
+  for (const target of NEW_ACCOUNT_CODE_TASKS) {
+    const found = findTaskByTarget(tasks, target, claimedGuids);
+    if (found) targetTasks.push({ task: found, code: target.code, label: target.label });
+    else logger.warn(`Code task "${target.label}" tidak ditemukan di tasks-status.`);
+  }
+  if (targetTasks.length === 0) return [];
+
+  const results = [];
+  for (const { task, code, label } of targetTasks) {
+    const displayLabel = task.title || label;
+    if (isCompleted(task)) {
+      results.push({ title: task.title, taskGuid: task.taskGuid, skipped: true, reason: 'already_done' });
+      continue;
+    }
+    if (isCooldown(task)) {
+      const sec = Math.ceil((task.cooldownEndsAt - Date.now()) / 1000);
+      logger.warn(`Code "${displayLabel}" cooldown ${sec}s, skip.`);
+      results.push({ title: task.title, taskGuid: task.taskGuid, skipped: true, reason: 'cooldown' });
+      continue;
+    }
+
+    await humanDelay(config.delays?.beforeCodeClaimMs);
+    logger.info(`Code "${displayLabel}" → "${code}"`);
+    try {
+      const body = { taskGuid: task.taskGuid, extraArguments: [code] };
+      const resp = await postDoTask(session, body, logger, config.retry || {});
+      if (isOkResponse(resp)) {
+        const points = resp.points || task.points || '?';
+        logger.ok(`Code "${displayLabel}" CLAIMED · +${points} pts`);
+        results.push({ title: task.title, taskGuid: task.taskGuid, ok: true, points, response: resp });
+        if (claimedGuids) claimedGuids.add(task.taskGuid);
+      } else {
+        logger.warn(`Code "${displayLabel}" respons: ${JSON.stringify(resp).slice(0, 150)}`);
+        results.push({ title: task.title, taskGuid: task.taskGuid, ok: false, response: resp });
+      }
+    } catch (err) {
+      const msg = describeAxiosError(err);
+      logger.err(`Code "${displayLabel}" gagal: ${msg}`);
+      results.push({ title: task.title, taskGuid: task.taskGuid, ok: false, error: msg });
+    }
+  }
+  return results;
+}
+
+async function claimLinkTasks({ session, tasks, config, logger, claimedGuids }) {
   const targetTasks = [];
   for (const target of NEW_ACCOUNT_LINK_TASKS) {
-    const found = tasks.find(
-      (t) => t.taskName === 'click_link' && target.titleRx.test(t.title || ''),
-    );
+    // Match by taskGuid (priority) atau title regex — taskName-agnostic.
+    const found = findTaskByTarget(tasks, target, claimedGuids);
     if (found) targetTasks.push({ task: found, label: target.label });
     else logger.warn(`Link task "${target.label}" tidak ditemukan di tasks-status.`);
   }
@@ -246,7 +325,6 @@ async function claimLinkTasks({ session, tasks, config, logger }) {
   for (const { task, label } of targetTasks) {
     const displayLabel = task.title || label;
     if (isCompleted(task)) {
-      logger.info(`Link "${displayLabel}" sudah SUCCESSFUL, skip.`);
       results.push({ title: task.title, taskGuid: task.taskGuid, skipped: true, reason: 'already_done' });
       continue;
     }
@@ -266,6 +344,7 @@ async function claimLinkTasks({ session, tasks, config, logger }) {
         const points = resp.points || task.points || '?';
         logger.ok(`Link "${displayLabel}" CLAIMED · +${points} pts`);
         results.push({ title: task.title, taskGuid: task.taskGuid, ok: true, points, response: resp });
+        if (claimedGuids) claimedGuids.add(task.taskGuid);
       } else {
         logger.warn(`Link "${displayLabel}" respons: ${JSON.stringify(resp).slice(0, 150)}`);
         results.push({ title: task.title, taskGuid: task.taskGuid, ok: false, response: resp });
@@ -293,11 +372,17 @@ async function runTasksForMode({
     mode,
     daily: null,
     quiz: [],
+    codes: [],
     links: [],
     referral: null,
     pointsBefore: null,
     pointsAfter: null,
   };
+
+  // Track taskGuid yang sudah berhasil di-claim, biar gak ke-claim 2x kalau
+  // ada overlap antar kategori (jaga-jaga kalau title regex match di lebih
+  // dari satu list).
+  const claimedGuids = new Set();
 
   // 0. Apply referral code dulu kalau diminta (sebelum fetch tasks-status,
   //    siapa tau ada bonus task yang muncul).
@@ -315,11 +400,12 @@ async function runTasksForMode({
   // 2. Daily check-in (kedua mode).
   result.daily = await claimDailyCheckin({ session, tasks, config, logger });
 
-  // 3. Quiz + click_link cuma di mode new.
+  // 3. Quiz + code + click_link cuma di mode new.
   if (mode === 'new') {
-    logger.step('Mode AKUN BARU → kerjain quiz + click_link tasks');
-    result.quiz = await claimQuizTasks({ session, tasks, config, logger });
-    result.links = await claimLinkTasks({ session, tasks, config, logger });
+    logger.step('Mode AKUN BARU → kerjain quiz + code + click_link tasks');
+    result.quiz = await claimQuizTasks({ session, tasks, config, logger, claimedGuids });
+    result.codes = await claimCodeTasks({ session, tasks, config, logger, claimedGuids });
+    result.links = await claimLinkTasks({ session, tasks, config, logger, claimedGuids });
   } else {
     logger.info('Mode AKUN LAMA → cuma daily check-in.');
   }
@@ -328,6 +414,7 @@ async function runTasksForMode({
   const anyClaimed =
     result.daily?.ok ||
     (result.quiz || []).some((q) => q.ok) ||
+    (result.codes || []).some((c) => c.ok) ||
     (result.links || []).some((l) => l.ok) ||
     result.referral?.ok;
 
@@ -355,4 +442,5 @@ module.exports = {
   totalPointsReceived,
   describeAxiosError,
   NEW_ACCOUNT_LINK_TASKS,
+  NEW_ACCOUNT_CODE_TASKS,
 };

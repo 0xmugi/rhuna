@@ -16,9 +16,16 @@ Bot login otomatis ke `portal.rhuna.io` (Pulsar / Social Pay) di jaringan **Apto
    - **AKUN LAMA**: cuma **Daily Check-in** (skip otomatis kalau `hasCheckedInToday: true`).
    - **AKUN BARU**: Daily Check-in **plus** semua one-time task:
      - **Quiz Q1–Q5** (jawaban di `src/quiz-answers.js`, match by description)
-     - **Rhuna on Acc Podcast**, **Spicenet Portal**, **LinkedIn Follow**, **xMoney Portal**, **Swapper Portal** (click_link)
+     - **Rhuna on Acc Podcast**, **Spicenet Portal**, **LinkedIn Follow**, **xMoney Portal**, **Swapper Portal**, **Join Rhuna Telegram** (click-style claim, tinggal POST do-task)
+     - **Chain-in Telegram** (perlu input kode `rhunaevents` ke `extraArguments`)
 
    Task yang sudah `SUCCESSFUL` atau masih cooldown otomatis di-skip. Setelah claim selesai, bot refetch tasks-status untuk hitung **point sebelum vs sesudah** dan tampilin per akun.
+
+   Dua list di `src/tasks.js` ngatur tipe task ini:
+   - `NEW_ACCOUNT_LINK_TASKS` — match by title regex, kirim `extraArguments: []`.
+   - `NEW_ACCOUNT_CODE_TASKS` — match by title regex, kirim `extraArguments: [code]`.
+
+   Tinggal tambah entry baru `{ titleRx, code?, label }` kalau Rhuna nambah task baru.
 
 ## Mode picker (2-step)
 

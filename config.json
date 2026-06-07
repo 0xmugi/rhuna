@@ -15,7 +15,7 @@
     "group": "1"
   },
   "referral": {
-    "code": "whimsical-echo-4424",
+    "code": "daring-striker-1421",
     "maxAccounts": 10
   },
   "loop": {
@@ -35,6 +35,7 @@
     "afterClaimsRefetchMs":  { "min": 800,    "max": 2000  },
     "beforeCheckinClaimMs":  { "min": 1500,   "max": 3500  },
     "beforeQuizClaimMs":     { "min": 1800,   "max": 4500  },
+    "beforeCodeClaimMs":     { "min": 1800,   "max": 4500  },
     "beforeLinkClaimMs":     { "min": 1800,   "max": 4500  }
   },
   "retry": {

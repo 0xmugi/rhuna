@@ -32,8 +32,19 @@ function shuffle(arr) {
   return a;
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('aborted'));
+    const t = setTimeout(() => {
+      if (signal) signal.removeEventListener?.('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(t);
+      reject(new Error('aborted'));
+    }
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
 }
 
 async function humanDelay(range) {

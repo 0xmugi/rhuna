@@ -96,6 +96,8 @@ async function pickMode(config) {
   console.log(paint('gray', '       · LinkedIn Follow (+30)'));
   console.log(paint('gray', '       · xMoney Portal (+50)'));
   console.log(paint('gray', '       · Swapper Portal (+30)'));
+  console.log(paint('gray', '       · Join Rhuna Telegram (claim)'));
+  console.log(paint('gray', '       · Chain-in Telegram (input kode "rhunaevents")'));
   console.log();
   console.log('  ' + paint('yellow', '2) AKUN LAMA') + paint('gray', '  — cuma Daily Check-in (+20)'));
   console.log();
@@ -186,6 +188,12 @@ function formatTaskSummary(tasks) {
     const skip = quizArr.filter((q) => q.skipped).length;
     parts.push(paint('cyan', `quiz ${ok}✓/${skip}↷/${quizArr.length}`));
   }
+  const codeArr = tasks.codes || [];
+  if (codeArr.length) {
+    const ok = codeArr.filter((c) => c.ok).length;
+    const skip = codeArr.filter((c) => c.skipped).length;
+    parts.push(paint('cyan', `code ${ok}✓/${skip}↷/${codeArr.length}`));
+  }
   const linkArr = tasks.links || [];
   if (linkArr.length) {
     const ok = linkArr.filter((l) => l.ok).length;
@@ -245,6 +253,12 @@ function printAccountFooter(detail) {
     const fail = t.quiz.length - ok - skip;
     console.log(`   Quiz    : ${paint('green', ok + ' ✓')} / ${paint('gray', skip + ' ↷')}${fail ? ' / ' + paint('red', fail + ' ✗') : ''} of ${t.quiz.length}`);
   }
+  if (t?.codes?.length) {
+    const ok = t.codes.filter((c) => c.ok).length;
+    const skip = t.codes.filter((c) => c.skipped).length;
+    const fail = t.codes.length - ok - skip;
+    console.log(`   Codes   : ${paint('green', ok + ' ✓')} / ${paint('gray', skip + ' ↷')}${fail ? ' / ' + paint('red', fail + ' ✗') : ''} of ${t.codes.length}`);
+  }
   if (t?.links?.length) {
     const ok = t.links.filter((l) => l.ok).length;
     const skip = t.links.filter((l) => l.skipped).length;
@@ -254,14 +268,22 @@ function printAccountFooter(detail) {
   console.log(paint('gray', sep));
 }
 
-async function runOnce({ mode, accounts, proxies, config, log }) {
+async function runOnce({ mode, accounts, proxies, config, log, onProgress, abortSignal }) {
   const order = config.shuffleAccounts ? shuffle(accounts) : accounts.slice();
   const refCode = config.referral?.code;
   const maxRef = Number.isFinite(config.referral?.maxAccounts) ? config.referral.maxAccounts : 10;
 
-  const results = { success: 0, failed: 0, details: [] };
+  const results = { success: 0, failed: 0, details: [], aborted: false };
+
+  await onProgress?.({ type: 'run_start', mode, total: order.length, hasReferral: !!refCode, maxRef });
 
   for (let i = 0; i < order.length; i++) {
+    if (abortSignal?.aborted) {
+      results.aborted = true;
+      await onProgress?.({ type: 'aborted', index: i, total: order.length });
+      break;
+    }
+
     const accountInfo = order[i];
     const proxy = proxies.length ? proxies[i % proxies.length] : null;
     const applyRef = mode === 'new' && !!refCode && i < maxRef;
@@ -271,6 +293,14 @@ async function runOnce({ mode, accounts, proxies, config, log }) {
     const session = new RhunaSession({ config, proxy, profile: pickProfile() });
 
     printAccountHeader(i, order.length, accountInfo.address, session.proxyLabel(), applyRef);
+    await onProgress?.({
+      type: 'account_start',
+      index: i,
+      total: order.length,
+      address: accountInfo.address,
+      proxyLabel: session.proxyLabel(),
+      applyRef,
+    });
 
     logger.info(`Kind: ${accountInfo.kind}`);
     if (mode === 'new' && refCode && i >= maxRef) {
@@ -302,13 +332,25 @@ async function runOnce({ mode, accounts, proxies, config, log }) {
     }
     results.details.push(detail);
     printAccountFooter(detail);
+    await onProgress?.({ type: 'account_done', index: i, total: order.length, address: accountInfo.address, detail });
 
     if (i < order.length - 1) {
+      if (abortSignal?.aborted) {
+        results.aborted = true;
+        await onProgress?.({ type: 'aborted', index: i + 1, total: order.length });
+        break;
+      }
       const range = config.delays?.betweenAccountsMs;
       if (range && (range.min || range.max)) {
         const ms = Math.floor((range.min + range.max) / 2);
         log.info(`Cooldown ke akun berikutnya ~${Math.round(ms / 1000)}s…`);
-        await humanDelay(range);
+        try {
+          await humanDelayAbortable(range, abortSignal);
+        } catch (_e) {
+          results.aborted = true;
+          await onProgress?.({ type: 'aborted', index: i + 1, total: order.length });
+          break;
+        }
       }
     }
   }
@@ -337,7 +379,24 @@ async function runOnce({ mode, accounts, proxies, config, log }) {
       log.raw(`  ${paint('red', '✗')} ${shortenAddr(d.address)} → ${d.error}`);
     }
   }
+  results.totalDelta = totalDelta;
+  await onProgress?.({ type: 'run_done', results });
   return results;
+}
+
+// Cooldown wrapper yang abort-aware.
+async function humanDelayAbortable(range, signal) {
+  if (!range || typeof range !== 'object') return;
+  const min = Math.max(0, Number(range.min) || 0);
+  const max = Math.max(min, Number(range.max) || min);
+  const ms = min + Math.floor(Math.random() * (max - min + 1));
+  await sleep(ms, signal);
+}
+
+function loadAccountsAndProxies(config) {
+  const accounts = loadAccounts(ACCOUNTS_FILE, config.defaultDerivationPath);
+  const proxies = loadProxies(PROXIES_FILE);
+  return { accounts, proxies };
 }
 
 async function main() {
@@ -382,7 +441,18 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(paint('red', `\nFatal: ${err.stack || err.message || err}`));
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(paint('red', `\nFatal: ${err.stack || err.message || err}`));
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  runOnce,
+  loadConfig,
+  loadAccountsAndProxies,
+  computeNextRunMs,
+  formatDuration,
+  formatTaskSummary,
+};

@@ -4,3 +4,6 @@ proxies.txt
 *.log
 .env
 .DS_Store
+tele-config.json
+.tele-state.json
+test-laravel/

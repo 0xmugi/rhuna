@@ -6,8 +6,9 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "bot": "node tele-bot.js",
     "smoketest": "node scripts/smoketest.js",
-    "check": "node --check index.js && node --check src/wallet.js && node --check src/client.js && node --check src/login.js && node --check src/utils.js"
+    "check": "node --check index.js && node --check tele-bot.js && node --check src/wallet.js && node --check src/client.js && node --check src/login.js && node --check src/utils.js && node --check src/tasks.js"
   },
   "dependencies": {
     "@aptos-labs/siwa": "^0.4.0",
@@ -15,6 +16,7 @@
     "axios": "^1.7.9",
     "axios-cookiejar-support": "^5.0.5",
     "https-proxy-agent": "^7.0.6",
+    "node-telegram-bot-api": "^0.66.0",
     "socks-proxy-agent": "^8.0.5",
     "tough-cookie": "^5.1.2"
   },
